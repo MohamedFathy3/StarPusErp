@@ -17,14 +17,14 @@ export const PAGES: PagePermission[] = [
     label: 'Dashboard',
     labelAr: 'لوحة التحكم',
     icon: 'LayoutDashboard',
-    allowedRoles: ['admin',  'Manager','Cashier', 'Accountant', 'Sales', 'purchasing', 'warehouse', 'viewer'],
+    allowedRoles: ['admin', 'Manager', 'Cashier', 'Accountant', 'Sales', 'purchasing', 'warehouse', 'viewer'],
   },
   {
     id: 'pos',
     path: '/pos',
-    label: 'POS',
+    label: 'Point of Sale',  // ✅ غيرت من 'POS' إلى 'Point of Sale'
     labelAr: 'نقطة البيع',
-    icon: 'ShoppingCart',
+    icon: 'CashRegister',  // ✅ غيرت من 'ShoppingCart' إلى 'CashRegister'
     allowedRoles: ['admin', 'Cashier', 'Manager', 'Sales'],
   },
   {

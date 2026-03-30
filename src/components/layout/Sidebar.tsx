@@ -7,7 +7,7 @@ import { getAllowedPages } from '@/config/permissions';
 import { cn } from '@/lib/utils';
 import * as Icons from 'lucide-react';
 import logoIcon from '@/assets/logo-icon.png';
-import logoFull from '@/assets/logo-full.png';
+import logoFull from '@/assets/image.png';
 import { toast } from 'sonner'; // ✅ لإظهار رسالة عند تسجيل الخروج
 
 interface NavItemProps {
@@ -40,6 +40,7 @@ const getIcon = (iconName: string) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const icons: Record<string, any> = {
     LayoutDashboard: Icons.LayoutDashboard,
+    
     ShoppingCart: Icons.ShoppingCart,
     Package: Icons.Package,
     Receipt: Icons.Receipt,
