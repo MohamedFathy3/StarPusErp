@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext'; // ✅ تأكد من استي�
 import { getAllowedPages } from '@/config/permissions';
 import { cn } from '@/lib/utils';
 import * as Icons from 'lucide-react';
-import logoIcon from '@/assets/logo-icon.png';
+import logoIcon from '@/assets/image.png';
 import logoFull from '@/assets/image.png';
 import { toast } from 'sonner'; // ✅ لإظهار رسالة عند تسجيل الخروج
 
