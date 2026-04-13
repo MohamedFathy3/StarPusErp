@@ -11,7 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/hooks/use-toast';
 import { Loader2, LogIn, UserPlus, Mail, Lock, User, Globe, Upload } from 'lucide-react';
 import { z } from 'zod';
-import logoFull from '@/assets/logo.jpeg';
+import logoFull from '@/assets/ZAIN POS.png';
 import FileUploader from '@/components/FileUploader';
 import {
   DropdownMenu,
@@ -98,7 +98,7 @@ const Auth = () => {
 
   const translations = {
     en: {
-      welcome: 'Welcome to star plus ERP System',
+      welcome: 'Welcome to star plus zain business management system',
       loginTitle: 'Sign In',
       signupTitle: 'Create Account',
       loginDesc: 'Enter your credentials to access your account',
@@ -125,7 +125,7 @@ const Auth = () => {
       genericError: 'Something went wrong. Please try again.',
     },
     ar: {
-      welcome: 'مرحباً بك في نظام استار بلس',
+      welcome: 'مرحباً بك في نظام  زين  لإدارة الأعمال',
       loginTitle: 'تسجيل الدخول',
       signupTitle: 'إنشاء حساب',
       loginDesc: 'أدخل بياناتك للوصول إلى حسابك',

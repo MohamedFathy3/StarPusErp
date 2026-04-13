@@ -6,8 +6,8 @@ import { useAuth } from '@/contexts/AuthContext'; // ✅ تأكد من استي�
 import { getAllowedPages } from '@/config/permissions';
 import { cn } from '@/lib/utils';
 import * as Icons from 'lucide-react';
-import logoIcon from '@/assets/logo.jpeg';
-import logoFull from '@/assets/image.png';
+import logoIcon from '@/assets/ZAIN POS.png';
+import logoFull from '@/assets/ZAIN POS.png';
 import { toast } from 'sonner'; // ✅ لإظهار رسالة عند تسجيل الخروج
 
 interface NavItemProps {
