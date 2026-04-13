@@ -7,10 +7,10 @@ import { componentTagger } from "lovable-tagger";
 export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
-    port: 7000, 
+    port: 7100, 
     proxy: {
       "/api": {
-        target: "https://apierp.dentin.cloud",
+        target: "https://starplueserp.dentin.cloud",
         changeOrigin: true,
         secure: true,
         rewrite: (path) => path.replace(/^\/api/, "/api"),
@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => ({
         },
       },
       "/sanctum": {
-        target: "https://apierp.dentin.cloud",
+        target: "https://starplueserp.dentin.cloud",
         changeOrigin: true,
         secure: true,
         configure: (proxy, _options) => {
@@ -49,13 +49,13 @@ export default defineConfig(({ mode }) => ({
   // 🔽 إضافة هذا القسم لحل المشكلة
   preview: {
     host: "::",
-    port: 7000,
+    port: 7100,
     allowedHosts: [
-      'injazyemen.cloud',
+      'zain-pos.pro',
       'localhost',
       '127.0.0.1',
       '::1',
-      '.injazyemen.cloud' // للسماح بالنطاقات الفرعية أيضاً
+      '.zain-pos.pro' // للسماح بالنطاقات الفرعية أيضاً
     ]
   },
 
