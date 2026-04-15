@@ -353,8 +353,6 @@ const CustomerSupplierMovement: React.FC = () => {
   const enrichedSuppliers = useMemo<EnrichedSupplier[]>(() => {
     // Group purchases by supplier
     const purchasesBySupplier = purchaseInvoices.reduce((acc, invoice) => {
-    if (!invoice.supplier || !invoice.supplier.id) return acc;
-
       const supplierId = invoice.supplier.id;
       if (!supplierId) return acc;
       

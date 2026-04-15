@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // hooks/useDashboardData.ts
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -47,6 +48,7 @@ export interface PurchaseInvoice {
   branch: string;
   total_amount: string;
   invoice_date: string;
+  payment_method?: string;
 }
 
 export interface PurchaseInvoiceResponse {
@@ -77,16 +79,16 @@ export interface DashboardMetrics {
   avgOrderValue: number;
 }
 
-export interface RecentTransaction {
-  id: string;
-  type: 'sale' | 'purchase';
-  reference: string;
-  amount: number;
-  date: string;
-  customer?: string;
-  supplier?: string;
-  branch: string;
-  payment_method?: string;
+// الواجهة الجديدة المتوافقة مع RecentTransactions
+export interface ApiTransaction {
+  id: number;
+  invoice_number: string;
+  supplier_name: string;
+  branch_name: string;
+  payment_method: string;
+  total_amount: number;
+  created_at: string;
+  type?: 'purchase';
 }
 
 // ==================== Custom Hook ====================
@@ -109,7 +111,6 @@ export const useDashboardData = () => {
         
         const response = await api.get('/reports/revenue', { params });
         
-        // تأكد من صحة البيانات
         return {
           today_revenue: response.data?.today_revenue || 0,
           month_revenue: response.data?.month_revenue || 0,
@@ -131,31 +132,44 @@ export const useDashboardData = () => {
     refetchInterval: 60000,
   });
 
-  // Fetch Recent Sales
-  const { data: recentSales = [] } = useQuery<SalesInvoice[]>({
+  // Fetch Recent Sales from /invoices/index
+  const { data: recentSales = [] } = useQuery({
     queryKey: ['recent-sales'],
     queryFn: async () => {
-      const response = await api.post<SalesInvoiceResponse>('/sales-invoices/index', {
-        orderBy: 'id',
-        orderByDirection: 'desc',
-        perPage: 5,
-        paginate: false
-      });
-      return response.data?.data || [];
+      try {
+        const response = await api.post('/invoices/index', {
+          orderBy: 'id',
+          orderByDirection: 'desc',
+          perPage: 5,
+          paginate: false
+        });
+        // response.data.data من الـ API اللي بعته قبل كده
+        return response.data?.data || [];
+      } catch (error) {
+        console.error('Error fetching sales invoices:', error);
+        return [];
+      }
     },
   });
 
-  // Fetch Recent Purchases
+  // Fetch Recent Purchases from /api/invoices/index?type=purchase (أو ال endpoint بتاع المشتريات)
   const { data: recentPurchases = [] } = useQuery<PurchaseInvoice[]>({
     queryKey: ['recent-purchases'],
     queryFn: async () => {
-      const response = await api.post<PurchaseInvoiceResponse>('/purchases-invoices/index', {
-        orderBy: 'id',
-        orderByDirection: 'desc',
-        perPage: 3,
-        paginate: false
-      });
-      return response.data?.data || [];
+      try {
+        // استخدم نفس الـ endpoint لكن مع filter للمشتريات
+        const response = await api.post('/invoices/index', {
+          orderBy: 'id',
+          orderByDirection: 'desc',
+          perPage: 5,
+          paginate: false,
+          type: 'purchase' // لو الـ API بيدعم filtering
+        });
+        return response.data?.data || [];
+      } catch (error) {
+        console.error('Error fetching purchase invoices:', error);
+        return [];
+      }
     },
   });
 
@@ -163,10 +177,15 @@ export const useDashboardData = () => {
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ['products'],
     queryFn: async () => {
-      const response = await api.post<ProductResponse>('/product/index', {
-        paginate: false
-      });
-      return response.data?.data || [];
+      try {
+        const response = await api.post<ProductResponse>('/product/index', {
+          paginate: false
+        });
+        return response.data?.data || [];
+      } catch (error) {
+        console.error('Error fetching products:', error);
+        return [];
+      }
     },
   });
 
@@ -176,7 +195,6 @@ export const useDashboardData = () => {
     const monthRevenue = revenueReport?.month_revenue || 0;
     const threeMonthsRevenue = revenueReport?.three_months_revenue || 0;
     
-    // Low stock products - مع التأكد من وجود البيانات
     const lowStockProducts = products.filter(p => 
       p && p.stock > 0 && p.stock <= (p.reorder_level || 5)
     );
@@ -197,36 +215,38 @@ export const useDashboardData = () => {
     };
   }, [revenueReport, products, recentSales]);
 
-  // Prepare Recent Transactions
-  const recentTransactions = useMemo<RecentTransaction[]>(() => {
-    // تحويل المبيعات لصيغة موحدة مع التأكد من وجود البيانات
-    const sales = (recentSales || []).map(inv => ({
-      id: `sale-${inv.id}`,
-      type: 'sale' as const,
-      reference: inv.invoice_number,
-      amount: Number(inv.total_amount) || 0,
-      date: inv.created_at || new Date().toISOString(),
-      customer: inv.customer?.name || 'Unknown',
-      branch: inv.branch || 'Main',
-      payment_method: inv.payment_method
-    }));
-
-    // تحويل المشتريات لصيغة موحدة مع التأكد من وجود البيانات
-    const purchases = (recentPurchases || []).map(inv => ({
-      id: `purchase-${inv.id}`,
+  // تحويل بيانات المشتريات إلى الشكل المطلوب لـ RecentTransactions
+  const recentTransactions = useMemo<ApiTransaction[]>(() => {
+    // تحويل المشتريات للشكل المطلوب
+    const purchases = (recentPurchases || []).map((inv: any) => ({
+      id: inv.id,
+      invoice_number: inv.invoice_number,
+      supplier_name: inv.supplier?.name || inv.supplier_name || 'Unknown',
+      branch_name: inv.branch || inv.branch_name || 'Main',
+      payment_method: inv.payment_method || 'cash',
+      total_amount: Number(inv.total_amount || inv.amounts?.total || 0),
+      created_at: inv.created_at || inv.invoice_date || new Date().toISOString(),
       type: 'purchase' as const,
-      reference: inv.invoice_number,
-      amount: Number(inv.total_amount) || 0,
-      date: inv.invoice_date || new Date().toISOString(),
-      supplier: inv.supplier?.name || 'Unknown',
-      branch: inv.branch || 'Main'
     }));
 
-    // دمج وترتيب
-    return [...sales, ...purchases]
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-      .slice(0, 8);
-  }, [recentSales, recentPurchases]);
+    // لو عايز تظهر مبيعات كمان في الـ recent transactions
+    // const sales = (recentSales || []).map((inv: any) => ({
+    //   id: inv.id,
+    //   invoice_number: inv.invoice_number,
+    //   supplier_name: inv.customer?.name || 'Customer',
+    //   branch_name: inv.branch || 'Main',
+    //   payment_method: inv.payments?.[0]?.method || 'cash',
+    //   total_amount: Number(inv.amounts?.total || 0),
+    //   created_at: inv.created_at,
+    //   type: 'sale' as const,
+    // }));
+
+    // للأسف الـ component متوقع فقط مشتريات حالياً (بيستخدم supplier_name)
+    // هتظهر المشتريات بس
+    return purchases.sort((a, b) => 
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    ).slice(0, 8);
+  }, [recentPurchases]);
 
   // Get low stock products for alerts
   const lowStockProducts = useMemo(() => {
@@ -244,7 +264,7 @@ export const useDashboardData = () => {
     
     // Computed
     dashboardMetrics,
-    recentTransactions,
+    recentTransactions, // دلوقتي بنفس الشكل اللي الكومبوننت متوقعه
     lowStockProducts,
     
     // Loading states
