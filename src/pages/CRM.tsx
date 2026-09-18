@@ -30,7 +30,9 @@ import {
   CheckCircle,
   XCircle,
   Edit,
-  Trash2
+  Trash2,
+  Eye,
+  Wallet
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Switch } from '@/components/ui/switch';
@@ -55,6 +57,8 @@ interface Customer {
   point: number;
   last_paid_amount: number | null;
   total_purchases?: number;
+  loyalty_points?: number;
+  outstanding_balance?: number;
   created_at?: string;
   updated_at?: string;
     active?: boolean
@@ -73,7 +77,15 @@ const CRM = () => {
   const [customerFilters, setCustomerFilters] = useState<FilterValues>({});
   const [searchQuery, setSearchQuery] = useState('');
 const [showEditCustomer, setShowEditCustomer] = useState<Customer | null>(null);
-const [showDeleteDialog, setShowDeleteDialog] = useState<Customer | null>(null);
+  const [showDeleteDialog, setShowDeleteDialog] = useState<Customer | null>(null);
+  const [showStatement, setShowStatement] = useState<Customer | null>(null);
+  const [statementData, setStatementData] = useState<any>(null);
+  const [statementLoading, setStatementLoading] = useState(false);
+  const [showCollect, setShowCollect] = useState<any>(null);
+  const [collectAmount, setCollectAmount] = useState('');
+  const [collectTreasuryId, setCollectTreasuryId] = useState('');
+  const [treasuries, setTreasuries] = useState<any[]>([]);
+  const [collecting, setCollecting] = useState(false);
 const [isDeleting, setIsDeleting] = useState(false);
 const [editCustomer, setEditCustomer] = useState({
   name: '',
@@ -608,6 +620,52 @@ const handleToggleStatus = (customer: Customer) => {
     };
   };
 
+  const openCustomerStatement = async (customer: Customer) => {
+    setShowStatement(customer);
+    setStatementLoading(true);
+    try {
+      const [statementResponse, treasuryResponse] = await Promise.all([
+        api.post(`/customer/${customer.id}/statement`),
+        api.post('/treasury/index', {
+          filters: {}, orderBy: 'name', orderByDirection: 'asc', perPage: 100, paginate: false
+        })
+      ]);
+      setStatementData(statementResponse.data?.data || null);
+      setTreasuries(treasuryResponse.data?.data || []);
+    } catch (error) {
+      console.error('Error loading customer statement:', error);
+      toast.error(language === 'ar' ? 'تعذر تحميل كشف العميل' : 'Could not load customer statement');
+    } finally {
+      setStatementLoading(false);
+    }
+  };
+
+  const openCollection = (transaction: any) => {
+    setShowCollect(transaction);
+    setCollectAmount(String(transaction.due || 0));
+    setCollectTreasuryId(String(statementData?.customer?.treasury_id || treasuries.find((item) => item.is_main)?.id || ''));
+  };
+
+  const submitCollection = async () => {
+    if (!showCollect || Number(collectAmount) <= 0) return;
+    setCollecting(true);
+    try {
+      await api.post(`/sales-invoices/${showCollect.id}/pay`, {
+        amount: Number(collectAmount),
+        payment_method: 'cash',
+        treasury_id: collectTreasuryId ? Number(collectTreasuryId) : undefined
+      });
+      toast.success(language === 'ar' ? 'تم التحصيل وإضافة المبلغ للخزينة' : 'Payment collected into treasury');
+      setShowCollect(null);
+      if (showStatement) await openCustomerStatement(showStatement);
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || (language === 'ar' ? 'فشل التحصيل' : 'Collection failed'));
+    } finally {
+      setCollecting(false);
+    }
+  };
+
   const handleSaveLoyaltySettings = () => {
     if (loyaltySettings.id) {
       updateLoyaltyMutation.mutate({
@@ -682,8 +740,8 @@ const handleToggleStatus = (customer: Customer) => {
 
   // ========== Stats ==========
   const totalPoints = customers.reduce((sum: number, c: Customer) => sum + (c.point || 0), 0);
-  const totalPurchases = customers.reduce((sum: number, c: Customer) => sum + Number(c.last_paid_amount || 0), 0);
-  const activeCustomers = customers.filter((c: Customer) => Number(c.last_paid_amount || 0) > 0).length;
+  const totalPurchases = customers.reduce((sum: number, c: Customer) => sum + Number(c.total_purchases || 0), 0);
+  const activeCustomers = customers.filter((c: Customer) => Number(c.total_purchases || 0) > 0).length;
 
   const stats = [
     {
@@ -874,7 +932,7 @@ const handleToggleStatus = (customer: Customer) => {
             </div>
           </TableCell>
           <TableCell>
-            {Number(customer.last_paid_amount || 0).toLocaleString()} YER
+            {Number(customer.total_purchases || 0).toLocaleString()} YER
           </TableCell>
           <TableCell className="text-end">
             <div className="flex items-center justify-end gap-2">
@@ -903,6 +961,15 @@ const handleToggleStatus = (customer: Customer) => {
               </Button>
 
               {/* Redeem Points Button */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openCustomerStatement(customer)}
+                className="gap-1"
+              >
+                <Eye size={14} />
+                {language === 'ar' ? 'الكشف والتحصيل' : 'Statement & Collect'}
+              </Button>
               <Button
                 variant="outline"
                 size="sm"
@@ -1270,6 +1337,54 @@ const handleToggleStatus = (customer: Customer) => {
                 </div>
               );
             })()}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!showStatement} onOpenChange={() => { setShowStatement(null); setStatementData(null); }}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Eye size={20} />
+                {language === 'ar' ? `كشف حساب العميل: ${showStatement?.name}` : `Customer statement: ${showStatement?.name}`}
+              </DialogTitle>
+            </DialogHeader>
+            {statementLoading ? (
+              <div className="py-12 text-center text-muted-foreground">{language === 'ar' ? 'جاري تحميل الكشف...' : 'Loading statement...'}</div>
+            ) : statementData ? (
+              <div className="space-y-5">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{language === 'ar' ? 'إجمالي المشتريات' : 'Total purchases'}</p><p className="text-xl font-bold">{Number(statementData.summary?.total_purchases || 0).toLocaleString()} YER</p></CardContent></Card>
+                  <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{language === 'ar' ? 'إجمالي المدفوع' : 'Total paid'}</p><p className="text-xl font-bold text-green-600">{Number(statementData.summary?.total_paid || 0).toLocaleString()} YER</p></CardContent></Card>
+                  <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{language === 'ar' ? 'المتبقي' : 'Outstanding'}</p><p className="text-xl font-bold text-red-600">{Number(statementData.summary?.outstanding_balance || 0).toLocaleString()} YER</p></CardContent></Card>
+                  <Card><CardContent className="p-4"><p className="text-xs text-muted-foreground">{language === 'ar' ? 'نقاط الولاء' : 'Loyalty points'}</p><p className="text-xl font-bold text-amber-600">{Number(statementData.customer?.loyalty_points ?? statementData.customer?.point ?? 0).toLocaleString()}</p></CardContent></Card>
+                </div>
+                <div className="rounded-md border overflow-x-auto">
+                  <Table>
+                    <TableHeader><TableRow><TableHead>{language === 'ar' ? 'الفاتورة' : 'Invoice'}</TableHead><TableHead>{language === 'ar' ? 'التاريخ' : 'Date'}</TableHead><TableHead>{language === 'ar' ? 'الإجمالي' : 'Total'}</TableHead><TableHead>{language === 'ar' ? 'المتبقي' : 'Due'}</TableHead><TableHead>{language === 'ar' ? 'الحالة' : 'Status'}</TableHead><TableHead /></TableRow></TableHeader>
+                    <TableBody>
+                      {(statementData.transactions || []).map((transaction: any) => (
+                        <TableRow key={`${transaction.source}-${transaction.id}`}>
+                          <TableCell>{transaction.number}</TableCell><TableCell>{transaction.date}</TableCell><TableCell>{Number(transaction.total || 0).toLocaleString()} YER</TableCell><TableCell>{Number(transaction.due || 0).toLocaleString()} YER</TableCell><TableCell><Badge variant={transaction.due > 0 ? 'destructive' : 'secondary'}>{transaction.status}</Badge></TableCell>
+                          <TableCell>{transaction.source === 'sales' && Number(transaction.due || 0) > 0 && <Button size="sm" className="gap-1" onClick={() => openCollection(transaction)}><Wallet size={14} />{language === 'ar' ? 'تحصيل' : 'Collect'}</Button>}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </div>
+            ) : <div className="py-8 text-center text-muted-foreground">{language === 'ar' ? 'لا توجد بيانات' : 'No statement data'}</div>}
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={!!showCollect} onOpenChange={() => setShowCollect(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader><DialogTitle>{language === 'ar' ? 'تحصيل دفعة وإضافتها للخزينة' : 'Collect payment into treasury'}</DialogTitle></DialogHeader>
+            {showCollect && <div className="space-y-4">
+              <div className="rounded-lg bg-muted p-3 text-sm">{showCollect.number} — {language === 'ar' ? 'المتبقي' : 'Due'}: <strong>{Number(showCollect.due || 0).toLocaleString()} YER</strong></div>
+              <div className="space-y-2"><Label>{language === 'ar' ? 'مبلغ التحصيل' : 'Collection amount'}</Label><Input type="number" min="0.01" max={showCollect.due} value={collectAmount} onChange={(e) => setCollectAmount(e.target.value)} /></div>
+              <div className="space-y-2"><Label>{language === 'ar' ? 'الخزينة' : 'Treasury'}</Label><select className="w-full h-10 rounded-md border bg-background px-3" value={collectTreasuryId} onChange={(e) => setCollectTreasuryId(e.target.value)}><option value="">{language === 'ar' ? 'اختر الخزينة' : 'Select treasury'}</option>{treasuries.map((treasury) => <option key={treasury.id} value={treasury.id}>{treasury.name}</option>)}</select></div>
+              <Button className="w-full gap-2" onClick={submitCollection} disabled={collecting || !collectTreasuryId || Number(collectAmount) <= 0 || Number(collectAmount) > Number(showCollect.due)}><Wallet size={16} />{collecting ? (language === 'ar' ? 'جاري التحصيل...' : 'Collecting...') : (language === 'ar' ? 'تأكيد التحصيل' : 'Confirm collection')}</Button>
+            </div>}
           </DialogContent>
         </Dialog>
 
